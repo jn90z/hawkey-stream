@@ -4,13 +4,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import java.net.URI
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 
 private const val onHockeyHome = "https://onhockey.tv/"
 
 data class OnHockeyGame(
     val league: String,
     val matchup: String,
-    val time: String,
+    val startTime: Instant?,
     val live: Boolean,
     val sources: List<StreamSource>,
 )
@@ -24,6 +29,7 @@ suspend fun onHockeyGames(): List<OnHockeyGame> = withContext(Dispatchers.IO) {
     val table = checkNotNull(schedule.selectFirst("#gametable")) {
         "OnHockey returned an unexpected schedule."
     }
+    val fetchedAt = Instant.now()
     table.select("tbody").flatMap { league ->
         val leagueName = league.selectFirst("tr b")?.text().orEmpty()
         league.select("tr.game").mapNotNull { row ->
@@ -44,10 +50,25 @@ suspend fun onHockeyGames(): List<OnHockeyGame> = withContext(Dispatchers.IO) {
             OnHockeyGame(
                 leagueName,
                 matchup,
-                cells.first().text().replace(" ", ""),
+                onHockeyStartTime(cells.first().text().replace(" ", ""), fetchedAt),
                 row.selectFirst(".liveon") != null,
                 sources,
             )
         }
     }
+}
+
+internal fun onHockeyStartTime(utcTime: String, fetchedAt: Instant): Instant? {
+    val time = try {
+        LocalTime.parse(utcTime)
+    } catch (_: DateTimeParseException) {
+        return null
+    }
+
+    // OnHockey lists UTC clock times without dates. Use the closest occurrence
+    // to the fetch time so games around UTC midnight use the correct day's offset.
+    val utcDate = fetchedAt.atOffset(ZoneOffset.UTC).toLocalDate()
+    return (-1L..1L).map { dayOffset ->
+        utcDate.plusDays(dayOffset).atTime(time).toInstant(ZoneOffset.UTC)
+    }.minBy { Duration.between(fetchedAt, it).abs() }
 }

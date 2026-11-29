@@ -19,9 +19,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
+import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import java.util.Date
 
-data class Game(val id: Long, val away: String, val home: String, val status: String, val score: String)
+data class Game(val id: Long, val away: String, val home: String, val status: String, val score: String?, val startTime: Instant?)
 data class StreamSource(val label: String, val url: String)
 
 suspend fun games(date: LocalDate): List<Game> = withContext(Dispatchers.IO) {
@@ -33,7 +36,13 @@ suspend fun games(date: LocalDate): List<Game> = withContext(Dispatchers.IO) {
   val g = array.getJSONObject(i)
   val a = g.getJSONObject("awayTeam")
   val h = g.getJSONObject("homeTeam")
-  Game(g.getLong("id"), a.getString("abbrev"), h.getString("abbrev"), g.optString("gameState"), if(a.has("score") && h.has("score")) "${a.optInt("score")} - ${h.optInt("score")}" else g.optString("startTimeUTC"))
+  val score = if (a.has("score") && h.has("score")) "${a.optInt("score")} - ${h.optInt("score")}" else null
+  val startTime = try {
+   Instant.parse(g.optString("startTimeUTC"))
+  } catch (_: DateTimeParseException) {
+   null
+  }
+  Game(g.getLong("id"), a.getString("abbrev"), h.getString("abbrev"), g.optString("gameState"), score, startTime)
  }
 }
 
@@ -64,6 +73,7 @@ fun HockeyApp() {
 }
 
 @Composable fun Dashboard() {
+ val timeFormat = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
  var date by remember { mutableStateOf(LocalDate.now()) }
  var list by remember { mutableStateOf(emptyList<Game>()) }
  var error by remember { mutableStateOf("") }
@@ -88,7 +98,8 @@ fun HockeyApp() {
    items(list, key={it.id}) { game ->
     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
      Text("${game.away} @ ${game.home}", style=MaterialTheme.typography.titleLarge)
-     Text("${game.status} • ${game.score}")
+     val detail = game.score ?: game.startTime?.let { timeFormat.format(Date.from(it)) }
+     Text(listOfNotNull(game.status, detail).joinToString(" • "))
     } }
    }
   }

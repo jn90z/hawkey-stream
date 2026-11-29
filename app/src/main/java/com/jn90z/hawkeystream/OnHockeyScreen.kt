@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 
 @Composable
 fun ColumnScope.OnHockeyScreen() {
+    val timeFormat = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
     var games by remember { mutableStateOf(emptyList<OnHockeyGame>()) }
     var leagueFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var leagueMenuOpen by remember { mutableStateOf(false) }
@@ -136,7 +138,8 @@ fun ColumnScope.OnHockeyScreen() {
                                         entry.sources.isNotEmpty() -> "Links available"
                                         else -> "Waiting for links"
                                     }
-                                    Text("${entry.time} UTC · $availability")
+                                    val localTime = entry.startTime?.let { timeFormat.format(java.util.Date.from(it)) }
+                                    Text(listOfNotNull(localTime, availability).joinToString(" · "))
                                 }
                             }
                         }
