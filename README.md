@@ -4,4 +4,4 @@ Native Android hockey schedules and video player. Modular providers, authorized 
 
 Development: Kotlin, Jetpack Compose, Media3. Minimum Android 8.0.
 
-OnHockey.TV provider compatibility and authorization are not yet verified. No provider integration or APK has been released.
+The OnHockey tab loads the public game schedule and opens the listed player pages inside the app. The player blocks new windows and external navigation. Streaming providers may still show ads within their players. NHL scores and manual HTTPS playback are available under NHL scores.

@@ -23,7 +23,6 @@ import java.time.LocalDate
 
 data class Game(val id: Long, val away: String, val home: String, val status: String, val score: String)
 data class StreamSource(val label: String, val url: String)
-interface StreamProvider { suspend fun sources(game: Game): List<StreamSource> }
 
 suspend fun games(date: LocalDate): List<Game> = withContext(Dispatchers.IO) {
  val connection = URL("https://api-web.nhle.com/v1/score/$date").openConnection()
@@ -41,7 +40,26 @@ suspend fun games(date: LocalDate): List<Game> = withContext(Dispatchers.IO) {
 class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
-  setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Dashboard() } } }
+  setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { HockeyApp() } } }
+ }
+}
+
+@Composable
+fun HockeyApp() {
+ var tab by remember { mutableIntStateOf(0) }
+ Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp)) {
+  Text("HawkeyStream", style = MaterialTheme.typography.headlineMedium)
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+   FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("OnHockey") })
+   FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("NHL scores") })
+  }
+  if (tab == 0) {
+   Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    OnHockeyScreen()
+   }
+  } else {
+   Dashboard()
+  }
  }
 }
 
@@ -55,10 +73,10 @@ class MainActivity : ComponentActivity() {
  LaunchedEffect(date, refresh) {
   list = emptyList(); error = "Loading games..."
   try { list = games(date); error = if(list.isEmpty()) "No games scheduled" else "" }
+  catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
   catch(e: Exception) { error = "Could not load schedule: ${e.message}" }
  }
- Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-  Text("HawkeyStream", style = MaterialTheme.typography.headlineMedium)
+ Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
    OutlinedButton(onClick={date=date.minusDays(1)}) { Text("Previous") }
    Text(date.toString(), modifier=Modifier.weight(1f))
