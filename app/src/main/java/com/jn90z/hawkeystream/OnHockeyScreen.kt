@@ -9,8 +9,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -21,6 +23,12 @@ import kotlinx.coroutines.CancellationException
 @Composable
 fun ColumnScope.OnHockeyScreen() {
     var games by remember { mutableStateOf(emptyList<OnHockeyGame>()) }
+    var leagueFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var leagueMenuOpen by remember { mutableStateOf(false) }
+    val leagueGroups = remember(games) {
+        games.groupBy { it.league.ifBlank { "Other leagues" } }
+    }
+    val scheduleListState = rememberLazyListState()
     var status by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<OnHockeyGame?>(null) }
@@ -30,12 +38,19 @@ fun ColumnScope.OnHockeyScreen() {
         status = "Loading OnHockey schedule…"
         try {
             games = onHockeyGames()
+            if (leagueFilter != null && games.none { it.league.ifBlank { "Other leagues" } == leagueFilter }) {
+                leagueFilter = null
+            }
             status = if (games.isEmpty()) "No games listed on OnHockey" else ""
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             status = "Couldn't load OnHockey. Tap Refresh to try again."
         }
+    }
+
+    LaunchedEffect(leagueFilter) {
+        scheduleListState.scrollToItem(0)
     }
 
     val source = playing
@@ -65,25 +80,65 @@ fun ColumnScope.OnHockeyScreen() {
         }
         else -> {
             Button(onClick = { refresh++ }) { Text("Refresh OnHockey") }
+            if (leagueGroups.isNotEmpty()) {
+                Box {
+                    OutlinedButton(onClick = { leagueMenuOpen = true }) {
+                        Text(leagueFilter?.let { "League • $it" } ?: "League • All leagues")
+                    }
+                    DropdownMenu(
+                        expanded = leagueMenuOpen,
+                        onDismissRequest = { leagueMenuOpen = false },
+                        modifier = Modifier.heightIn(max = 360.dp),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All leagues") },
+                            onClick = {
+                                leagueFilter = null
+                                leagueMenuOpen = false
+                            },
+                        )
+                        for (league in leagueGroups.keys.sorted()) {
+                            DropdownMenuItem(
+                                text = { Text(league) },
+                                onClick = {
+                                    leagueFilter = league
+                                    leagueMenuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             if (status.isNotEmpty()) Text(status)
             LazyColumn(
-                modifier = Modifier.fillMaxHeight(),
+                state = scheduleListState,
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(games) { entry ->
-                    Card(
-                        onClick = { selected = entry },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(entry.matchup, style = MaterialTheme.typography.titleMedium)
-                            val availability = when {
-                                entry.live -> "Live"
-                                entry.sources.isNotEmpty() -> "Links available"
-                                else -> "Waiting for links"
+                leagueGroups.forEach { (league, entries) ->
+                    if (leagueFilter == null || leagueFilter == league) {
+                        item(key = "league:$league") {
+                            Text(
+                                text = league,
+                                modifier = Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        }
+                        items(entries) { entry ->
+                            Card(
+                                onClick = { selected = entry },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(entry.matchup, style = MaterialTheme.typography.titleMedium)
+                                    val availability = when {
+                                        entry.live -> "Live"
+                                        entry.sources.isNotEmpty() -> "Links available"
+                                        else -> "Waiting for links"
+                                    }
+                                    Text("${entry.time} UTC · $availability")
+                                }
                             }
-                            Text(listOf(entry.league, "${entry.time} UTC", availability).filter(String::isNotBlank)
-                                .joinToString(" · "))
                         }
                     }
                 }
